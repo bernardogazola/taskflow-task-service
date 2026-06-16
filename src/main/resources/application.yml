@@ -1,0 +1,99 @@
+# TaskFlow - configuração do Task Service.
+#
+# Estratégia de perfis:
+#   - base: configurações comuns a todos os ambientes.
+#   - %dev / %test: sem conexões reais; o Quarkus Dev Services sobe MongoDB
+#     e o emulador do Azure Service Bus automaticamente. A validação JWT usa
+#     a chave pública PEM local de desenvolvimento/teste.
+#   - %prod: conexões, credenciais e chaves reais vêm de variáveis de ambiente.
+#     Nenhum segredo deve ficar versionado no repositório.
+
+quarkus:
+  application:
+    name: taskflow-task-service
+
+  log:
+    console:
+      # Formato legível para dev/test. Inclui o correlationId colocado no MDC
+      # pelo filtro HTTP. Em produção, o log JSON é habilitado.
+      format: "%d{yyyy-MM-dd HH:mm:ss,SSS} %-5p [%c{3.}] [%X{correlationId}] (%t) %s%e%n"
+
+  mongodb:
+    # Nome do banco usado pelo serviço. Em dev/test, o Dev Services sobe o MongoDB.
+    # Em produção, a connection string vem do perfil %prod.
+    database: ${MONGODB_DATABASE:taskflow}
+
+  swagger-ui:
+    always-include: true
+
+  azure:
+    servicebus:
+      devservices:
+        # Necessário para iniciar o emulador do Service Bus e o SQL Server auxiliar
+        # usado por ele em desenvolvimento/testes.
+        license-accepted: true
+
+mp:
+  jwt:
+    verify:
+      issuer: taskflow-user-service
+
+servicebus:
+  topic: ${SERVICEBUS_TOPIC:task-events}
+  subscription: ${SERVICEBUS_SUBSCRIPTION:user-notifications}
+
+"%dev":
+  quarkus:
+    log:
+      console:
+        json:
+          enabled: false
+      category:
+        "br.pucpr.taskflow":
+          level: DEBUG
+
+  mp:
+    jwt:
+      verify:
+        publickey:
+          location: publicKey.pem
+
+"%test":
+  quarkus:
+    log:
+      console:
+        json:
+          enabled: false
+
+  smallrye:
+    jwt:
+      # Usado apenas em testes para gerar tokens RS256 válidos.
+      # O Task Service não emite JWT em runtime.
+      sign:
+        key:
+          location: privateKey.pem
+
+  mp:
+    jwt:
+      verify:
+        publickey:
+          location: publicKey.pem
+
+"%prod":
+  quarkus:
+    mongodb:
+      connection-string: ${MONGODB_CONNECTION_STRING}
+
+    azure:
+      servicebus:
+        connection-string: ${SERVICEBUS_CONNECTION_STRING}
+
+    log:
+      console:
+        json:
+          enabled: true
+
+  mp:
+    jwt:
+      verify:
+        publickey: ${JWT_PUBLIC_KEY}
